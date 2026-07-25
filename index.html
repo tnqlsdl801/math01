@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>초등 3학년 수학 - 그림그래프 복습 탐험대</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- html2canvas for exporting certificate to JPG image -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Jua&family=Nanum+Gothic:wght@400;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Nanum Gothic', sans-serif;
+            background: linear-gradient(135deg, #e0f2fe 0%, #f0f9ff 50%, #e0e7ff 100%);
+            min-height: 100vh;
+        }
+        .font-jua {
+            font-family: 'Jua', sans-serif;
+        }
+        .bouncy {
+            animation: bounce 0.5s ease infinite alternate;
+        }
+        @keyframes bounce {
+            from { transform: translateY(0); }
+            to { transform: translateY(-6px); }
+        }
+        .pop-in {
+            animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        @keyframes popIn {
+            0% { transform: scale(0.8); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        /* Custom Scrollbar for stickers */
+        .sticker-container::-webkit-scrollbar {
+            height: 6px;
+        }
+        .sticker-container::-webkit-scrollbar-thumb {
+            background-color: #cbd5e1;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="p-3 md:p-6 flex flex-col items-center justify-center min-h-screen">
+
+    <div id="app" class="w-full max-w-2xl bg-white/95 backdrop-blur-md rounded-3xl shadow-2xl border-4 border-sky-300 p-4 md:p-7 relative overflow-hidden">
+        
+        <!-- Top Status Bar -->
+        <header class="flex flex-wrap justify-between items-center bg-sky-50 p-3.5 rounded-2xl border border-sky-200 mb-5 gap-2">
+            <div class="flex items-center gap-2">
+                <span class="text-2xl">📊</span>
+                <div>
+                    <h1 class="font-jua text-xl md:text-2xl text-sky-800 leading-tight">그림그래프 탐험대</h1>
+                    <div class="flex items-center gap-2">
+                        <p class="text-xs text-sky-600 font-bold" id="stage-badge">대기 중</p>
+                        <span id="user-badge" class="hidden text-xs bg-sky-200 text-sky-800 px-2 py-0.5 rounded-full font-extrabold"></span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="flex items-center gap-2 md:gap-3">
+                <!-- Sound Toggle -->
+                <button id="sound-btn" onclick="toggleSound()" class="p-2 bg-white rounded-xl shadow-sm border border-slate-200 text-lg hover:bg-slate-50 transition" title="음향 온/오프">
+                    🔊
+                </button>
+                <!-- Live Timer Display -->
+                <div class="bg-indigo-50 border border-indigo-200 px-2.5 py-1.5 rounded-xl flex items-center gap-1 font-bold text-indigo-900 text-xs md:text-sm shadow-xs" title="문제 풀이 시간">
+                    <span>⏱️</span>
+                    <span id="timer-text">00:00</span>
+                </div>
+                <!-- Score & Stars -->
+                <div class="bg-amber-100 border border-amber-300 px-3 py-1.5 rounded-xl flex items-center gap-1.5 font-bold text-amber-900 text-xs md:text-sm shadow-xs">
+                    <span>⭐</span>
+                    <span id="score-text">0 점</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Progress Bar -->
+        <div class="w-full bg-slate-100 h-3 rounded-full overflow-hidden mb-5 border border-slate-200">
+            <div id="progress-bar" class="bg-gradient-to-r from-sky-400 to-indigo-500 h-full w-0 transition-all duration-500 rounded-full"></div>
+        </div>
+
+        <!-- Dynamic Game Content Container -->
+        <main id="game-content" class="pop-in min-h-[380px] flex flex-col justify-between">
+            <!-- Content will be rendered dynamically via JS -->
+        </main>
+
+        <!-- Feedback Modal / Overlay Message -->
+        <div id="feedback-box" class="hidden absolute inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+            <div class="bg-white rounded-3xl p-6 max-w-md w-full text-center shadow-2xl border-4 border-amber-300 pop-in">
+                <div id="feedback-icon" class="text-5xl mb-3">⭕</div>
+                <h3 id="feedback-title" class="font-jua text-2xl mb-2 text-slate-800">정답입니다!</h3>
+                <p id="feedback-desc" class="text-slate-600 text-sm md:text-base mb-5 leading-relaxed"></p>
+                <button id="feedback-btn" onclick="nextQuestion()" class="w-full py-3 bg-gradient-to-r from-emerald-400 to-green-500 hover:from-emerald-500 hover:to-green-600 text-white font-jua text-lg rounded-2xl shadow-lg transition transform active:scale-95">
+                    다음 문제로 ➡️
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+    <canvas id="confetti-canvas" class="pointer-events-none fixed inset-0 z-50"></canvas>
+
+    <script>
+        let soundEnabled = true;
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        let audioCtx = null;
+
+        function initAudio() {
+            if (!audioCtx) audioCtx = new AudioContext();
+        }
+
+        function playSound(type) {
+            if (!soundEnabled) return;
+            initAudio();
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            const now = audioCtx.currentTime;
+
+            if (type === 'correct') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(523.25, now); // C5
+                osc.frequency.setValueAtTime(659.25, now + 0.1); // E5
+                osc.frequency.setValueAtTime(783.99, now + 0.2); // G5
+                osc.frequency.setValueAtTime(1046.50, now + 0.3); // C6
+                gain.gain.setValueAtTime(0.3, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.6);
+                osc.start(now);
+                osc.stop(now + 0.6);
+            } else if (type === 'wrong') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(220, now); // A3
+                osc.frequency.setValueAtTime(174.61, now + 0.15); // F3
+                gain.gain.setValueAtTime(0.3, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
+                osc.start(now);
+                osc.stop(now + 0.4);
+            } else if (type === 'click') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(400, now);
+                osc.frequency.exponentialRampToValueAtTime(800, now + 0.05);
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.08);
+                osc.start(now);
+                osc.stop(now + 0.08);
+            } else if (type === 'fanfare') {
+                const notes = [523.25, 659.25, 783.99, 1046.50, 1318.51];
+                notes.forEach((freq, idx) => {
+                    const noteOsc = audioCtx.createOscillator();
+                    const noteGain = audioCtx.createGain();
+                    noteOsc.connect(noteGain);
+                    noteGain.connect(audioCtx.destination);
+                    noteOsc.frequency.value = freq;
+                    noteGain.gain.setValueAtTime(0.2, now + idx * 0.12);
+                    noteGain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.12 + 0.4);
+                    noteOsc.start(now + idx * 0.12);
+                    noteOsc.stop(now + idx * 0.12 + 0.4);
+                });
+            }
+        }
+
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            const btn = document.getElementById('sound-btn');
+            btn.innerText = soundEnabled ? '🔊' : '🔇';
+        }
+
+        let currentStageIndex = -1; // -1: Start Screen (Name Entry)
+        let score = 0;
+        let userName = '';
+        let timerInterval = null;
+        let secondsElapsed = 0;
+
+        function startTimer() {
+            stopTimer();
+            secondsElapsed = 0;
+            updateTimerDisplay();
+            timerInterval = setInterval(() => {
+                secondsElapsed++;
+                updateTimerDisplay();
+            }, 1000);
+        }
+
+        function stopTimer() {
+            if (timerInterval) {
+                clearInterval(timerInterval);
+                timerInterval = null;
+            }
+        }
+
+        function updateTimerDisplay() {
+            const timerEl = document.getElementById('timer-text');
+            if (timerEl) {
+                timerEl.innerText = formatTimeMMSS(secondsElapsed);
+            }
+        }
+
+        function formatTimeMMSS(sec) {
+            const m = Math.floor(sec / 60).toString().padStart(2, '0');
+            const s = (sec % 60).toString().padStart(2, '0');
+            return `${m}:${s}`;
+        }
+
+        function formatTimeKorean(sec) {
+            const m = Math.floor(sec / 60);
+            const s = sec % 60;
+            if (m === 0) return `${s}초`;
+            return `${m}분 ${s}초`;
+        }
+        
+        // Comprehensive Dataset for Primary 3 Picture Graphs (10 Questions Total)
+        const stageData = [
+            // Stage 1: MCQ Graph Reading (Q1 ~ Q4)
+            {
+                type: 'mcq',
+                stageName: '스테이지 1: 그림그래프 읽기 🔍',
+                question: '다음 그림그래프를 보고 사과를 좋아하는 학생은 모두 몇 명인지 구하세요.',
+                unitText: '<span class="text-xl md:text-2xl align-middle">🔴</span> 큰 스티커 = 10명 | <span class="text-xs md:text-sm align-middle">🔴</span> 작은 스티커 = 1명',
+                graphData: [
+                    { label: '귤', bigIcon: '🔴', bigCount: 2, smallIcon: '🔴', smallCount: 0 },
+                    { label: '사과', bigIcon: '🔴', bigCount: 3, smallIcon: '🔴', smallCount: 2 },
+                    { label: '포도', bigIcon: '🔴', bigCount: 1, smallIcon: '🔴', smallCount: 3 },
+                    { label: '바나나', bigIcon: '🔴', bigCount: 4, smallIcon: '🔴', smallCount: 0 }
+                ],
+                options: ['23명', '32명', '35명', '40명'],
+                correctIndex: 1,
+                explanation: '큰 스티커 3개(30명)와 작은 스티커 2개(2명)를 합치면 32명입니다.'
+            },
+            {
+                type: 'mcq',
+                stageName: '스테이지 1: 그림그래프 읽기 🔍',
+                question: '알뜰 시장에서 판매된 학용품은 모자보다 몇 개 더 많이 팔렸나요?',
+                unitText: '<span class="text-xl md:text-2xl align-middle">📦</span> 큰 상자 = 10개 | <span class="text-xs md:text-sm align-middle">✏️</span> 작은 연필 = 1개',
+                graphData: [
+                    { label: '장난감', bigIcon: '📦', bigCount: 2, smallIcon: '✏️', smallCount: 2 },
+                    { label: '학용품', bigIcon: '📦', bigCount: 3, smallIcon: '✏️', smallCount: 3 },
+                    { label: '모자', bigIcon: '📦', bigCount: 1, smallIcon: '✏️', smallCount: 1 },
+                    { label: '옷', bigIcon: '📦', bigCount: 2, smallIcon: '✏️', smallCount: 0 }
+                ],
+                options: ['10개', '15개', '21개', '22개'],
+                correctIndex: 3,
+                explanation: '학용품은 33개, 모자는 11개 팔렸습니다. 33 - 11 = 22개 더 많이 팔렸습니다.'
+            },
+            {
+                type: 'mcq',
+                stageName: '스테이지 1: 그림그래프 읽기 🔍',
+                question: '마을별 과수원 사과 수확량입니다. 사과가 두 번째로 많이 수확된 마을은 어디인가요?',
+                unitText: '<span class="text-xl md:text-2xl align-middle">🧺</span> 큰 바구니 = 100상자 | <span class="text-xs md:text-sm align-middle">🍎</span> 작은 사과 = 10상자',
+                graphData: [
+                    { label: '행복마을', bigIcon: '🧺', bigCount: 2, smallIcon: '🍎', smallCount: 2 },
+                    { label: '희망마을', bigIcon: '🧺', bigCount: 3, smallIcon: '🍎', smallCount: 1 },
+                    { label: '평화마을', bigIcon: '🧺', bigCount: 4, smallIcon: '🍎', smallCount: 0 },
+                    { label: '사랑마을', bigIcon: '🧺', bigCount: 1, smallIcon: '🍎', smallCount: 3 }
+                ],
+                options: ['행복마을', '희망마을', '평화마을', '사랑마을'],
+                correctIndex: 1,
+                explanation: '평화마을(400) > 희망마을(310) > 행복마을(220) > 사랑마을(130) 순입니다. 따라서 두 번째로 많은 곳은 희망마을입니다.'
+            },
+            {
+                type: 'mcq',
+                stageName: '스테이지 1: 그림그래프 읽기 🔍',
+                question: '요일별 미술관 관람객 수입니다. 가장 많은 요일과 가장 적은 요일의 관람객 수 차이는 몇 명인가요?',
+                unitText: '<span class="text-xl md:text-2xl align-middle">🔴</span> 큰 스티커 = 10명 | <span class="text-xs md:text-sm align-middle">🔴</span> 작은 스티커 = 1명',
+                graphData: [
+                    { label: '월요일', bigIcon: '🔴', bigCount: 2, smallIcon: '🔴', smallCount: 0 }, // 20
+                    { label: '화요일', bigIcon: '🔴', bigCount: 3, smallIcon: '🔴', smallCount: 1 }, // 31
+                    { label: '수요일', bigIcon: '🔴', bigCount: 4, smallIcon: '🔴', smallCount: 0 }, // 40
+                    { label: '목요일', bigIcon: '🔴', bigCount: 2, smallIcon: '🔴', smallCount: 1 }  // 21
+                ],
+                options: ['10명', '19명', '20명', '21명'],
+                correctIndex: 2,
+                explanation: '가장 많은 요일은 수요일(40명), 가장 적은 요일은 월요일(20명)입니다. 40 - 20 = 20명 차이입니다.'
+            },
+
+            // Stage 2: Interactive Sticker Graph Builder (Q5 ~ Q7)
+            {
+                type: 'builder',
+                stageName: '스테이지 2: 직접 완성하는 그림그래프 🎨',
+                question: '표를 보고 각 운동을 좋아하는 학생 수만큼 스티커를 붙여 그림그래프를 완성하세요!',
+                unitText: '<span class="text-2xl align-middle">⚽</span> 큰 공 = 10명 | <span class="text-xs align-middle">⚾</span> 작은 공 = 1명',
+                unitLabel: '명',
+                targets: [
+                    { label: '축구', target: 32, bigVal: 10, smallVal: 1, bigIcon: '⚽', smallIcon: '⚾' },
+                    { label: '피구', target: 24, bigVal: 10, smallVal: 1, bigIcon: '⚽', smallIcon: '⚾' },
+                    { label: '농구', target: 15, bigVal: 10, smallVal: 1, bigIcon: '⚽', smallIcon: '⚾' }
+                ],
+                explanation: '축구(32명)=3개+2개, 피구(24명)=2개+4개, 농구(15명)=1개+5개로 잘 맞춰 주셨습니다!'
+            },
+            {
+                type: 'builder',
+                stageName: '스테이지 2: 직접 완성하는 그림그래프 🎨',
+                question: '표를 보고 도서관에 있는 분야별 책 수만큼 스티커를 붙여 그림그래프를 완성하세요!',
+                unitText: '<span class="text-2xl align-middle">📘</span> 큰 책 = 100권 | <span class="text-xs align-middle">📗</span> 작은 책 = 10권',
+                unitLabel: '권',
+                targets: [
+                    { label: '동화책', target: 230, bigVal: 100, smallVal: 10, bigIcon: '📘', smallIcon: '📗' },
+                    { label: '위인전', target: 110, bigVal: 100, smallVal: 10, bigIcon: '📘', smallIcon: '📗' },
+                    { label: '과학책', target: 320, bigVal: 100, smallVal: 10, bigIcon: '📘', smallIcon: '📗' }
+                ],
+                explanation: '동화책(230권)=📘2개+📗3개, 위인전(110권)=📘1개+📗1개, 과학책(320권)=📘3개+📗2개 완성!'
+            },
+            {
+                type: 'builder',
+                stageName: '스테이지 2: 직접 완성하는 그림그래프 🎨',
+                question: '표를 보고 재활용품 수거량을 나타내는 스티커를 붙여 그림그래프를 완성하세요!',
+                unitText: '<span class="text-2xl align-middle">🍾</span> 큰 병 = 10개 | <span class="text-xs align-middle">🥤</span> 작은 병 = 1개',
+                unitLabel: '개',
+                targets: [
+                    { label: '페트병', target: 42, bigVal: 10, smallVal: 1, bigIcon: '🍾', smallIcon: '🥤' },
+                    { label: '플라스틱', target: 31, bigVal: 10, smallVal: 1, bigIcon: '🍾', smallIcon: '🥤' },
+                    { label: '종이팩', target: 25, bigVal: 10, smallVal: 1, bigIcon: '🍾', smallIcon: '🥤' }
+                ],
+                explanation: '페트병(42개)=🍾4개+🥤2개, 플라스틱(31개)=🍾3개+🥤1개, 종이팩(25개)=🍾2개+🥤5개 완성!'
+            },
+
+            // Stage 3: Mystery & Logic Puzzles (Q8 ~ Q10)
+            {
+                type: 'mcq',
+                stageName: '스테이지 3: 그림그래프 추리 퍼즐 🧩',
+                question: '재호네 반 학생들이 좋아하는 동물을 조사했습니다. 강아지를 좋아하는 학생은 고양이보다 12명 더 많습니다. 고양이를 좋아하는 학생이 13명이라면, 강아지 칸에 들어가야 할 스티커의 개수는?',
+                unitText: '<span class="text-2xl align-middle">🐶</span> 큰 스티커 = 10명 | <span class="text-xs align-middle">🐱</span> 작은 스티커 = 1명',
+                graphData: [
+                    { label: '고양이', bigIcon: '🐶', bigCount: 1, smallIcon: '🐱', smallCount: 3 },
+                    { label: '강아지', isMystery: true }
+                ],
+                options: [
+                    '🐶 1개, 🐱 5개',
+                    '🐶 2개, 🐱 5개',
+                    '🐶 3개, 🐱 0개',
+                    '🐶 2개, 🐱 3개'
+                ],
+                correctIndex: 1,
+                explanation: '고양이(13명) + 12명 = 강아지(25명)입니다. 따라서 큰 스티커(10명) 2개와 작은 스티커(1명) 5개가 필요합니다.'
+            },
+            {
+                type: 'mcq',
+                stageName: '스테이지 3: 그림그래프 추리 퍼즐 🧩',
+                question: '4개 과수원의 총 사과 수확량은 900상자입니다. 가, 나, 다 과수원의 수확량이 아래와 같을 때, [라 과수원]의 수확량을 나타내는 그림으로 올바른 것은?',
+                unitText: '<span class="text-2xl align-middle">🧺</span> 큰 바구니 = 100상자 | <span class="text-xs align-middle">🍎</span> 작은 사과 = 10상자',
+                graphData: [
+                    { label: '가 과수원', bigIcon: '🧺', bigCount: 3, smallIcon: '🍎', smallCount: 0 }, // 300
+                    { label: '나 과수원', bigIcon: '🧺', bigCount: 2, smallIcon: '🍎', smallCount: 2 }, // 220
+                    { label: '다 과수원', bigIcon: '🧺', bigCount: 2, smallIcon: '🍎', smallCount: 0 }, // 200
+                    { label: '라 과수원', isMystery: true }
+                ],
+                options: [
+                    '🧺 1개, 🍎 8개',
+                    '🧺 2개, 🍎 0개',
+                    '🧺 1개, 🍎 5개',
+                    '🧺 2개, 🍎 2개'
+                ],
+                correctIndex: 0,
+                explanation: '가(300) + 나(220) + 다(200) = 720상자입니다. 전체 900 - 720 = 180상자이므로 🧺 1개와 🍎 8개가 필요합니다!'
+            },
+            {
+                type: 'mcq',
+                stageName: '스테이지 3: 그림그래프 추리 퍼즐 🧩',
+                question: '3월부터 6월까지 학교에서 심은 나무는 총 650그루입니다. [6월]에 심은 나무 수를 나타내는 스티커 개수로 올바른 것은?',
+                unitText: '<span class="text-2xl align-middle">🌳</span> 큰 나무 = 100그루 | <span class="text-xs align-middle">🌱</span> 작은 싹 = 10그루',
+                graphData: [
+                    { label: '3월', bigIcon: '🌳', bigCount: 2, smallIcon: '🌱', smallCount: 0 }, // 200
+                    { label: '4월', bigIcon: '🌳', bigCount: 1, smallIcon: '🌱', smallCount: 2 }, // 120
+                    { label: '5월', bigIcon: '🌳', bigCount: 2, smallIcon: '🌱', smallCount: 5 }, // 250
+                    { label: '6월', isMystery: true }
+                ],
+                options: [
+                    '🌳 0개, 🌱 8개',
+                    '🌳 1개, 🌱 2개',
+                    '🌳 1개, 🌱 0개',
+                    '🌳 0개, 🌱 5개'
+                ],
+                correctIndex: 0,
+                explanation: '3월(200) + 4월(120) + 5월(250) = 570그루입니다. 전체 650 - 570 = 80그루이므로 🌳 0개와 🌱 8개가 필요합니다!'
+            }
+        ];
+
+        // State for Stage 2 builders
+        let userCounts = {};
+
+        // Helper function to render big and small icons with clear size contrast
+        function renderIconsHTML(row) {
+            if (row.isMystery) {
+                return `<span class="bg-amber-100 text-amber-800 font-extrabold px-3 py-1 rounded-lg border border-amber-300 text-sm">❓❓❓ (얼마일까요?)</span>`;
+            }
+
+            let html = '<div class="flex items-center gap-1.5 flex-wrap">';
+            
+            // Big Icons (Visually Large: text-2xl ~ text-3xl)
+            for (let i = 0; i < row.bigCount; i++) {
+                html += `<span class="text-2xl md:text-3xl inline-block transform hover:scale-110 transition drop-shadow-xs" title="큰 스티커">${row.bigIcon}</span>`;
+            }
+            
+            // Small Icons (Visually Small: text-xs ~ text-sm)
+            for (let i = 0; i < row.smallCount; i++) {
+                html += `<span class="text-xs md:text-sm inline-block transform scale-90 opacity-90 drop-shadow-2xs" title="작은 스티커">${row.smallIcon}</span>`;
+            }
+
+            html += '</div>';
+            return html;
+        }
+
+        function renderCurrentStage() {
+            const container = document.getElementById('game-content');
+
+            // Show start screen if game hasn't started
+            if (currentStageIndex === -1) {
+                renderStartScreen(container);
+                return;
+            }
+
+            const data = stageData[currentStageIndex];
+            
+            // Update Header
+            document.getElementById('stage-badge').innerText = data.stageName;
+            if (userName) {
+                const userBadge = document.getElementById('user-badge');
+                userBadge.innerText = `👤 ${userName}`;
+                userBadge.classList.remove('hidden');
+            }
+            const progressPct = ((currentStageIndex) / stageData.length) * 100;
+            document.getElementById('progress-bar').style.width = `${progressPct}%`;
+
+            if (data.type === 'mcq') {
+                renderMCQ(data, container);
+            } else if (data.type === 'builder') {
+                renderBuilder(data, container);
+            }
+        }
+
+        function renderStartScreen(container) {
+            document.getElementById('stage-badge').innerText = '탐험 준비';
+            document.getElementById('progress-bar').style.width = '0%';
+            
+            container.innerHTML = `
+                <div class="text-center py-6 space-y-6 pop-in my-auto">
+                    <div class="text-6xl bouncy inline-block">🚀</div>
+                    <div>
+                        <h2 class="font-jua text-2xl md:text-3xl text-sky-900 mb-2">그림그래프 탐험대에 오신 것을 환영합니다!</h2>
+                        <p class="text-slate-600 text-sm md:text-base font-bold">그림그래프 문제를 풀고 '수학 마스터 상장'을 받아보세요!</p>
+                    </div>
+
+                    <div class="bg-sky-50 border-2 border-sky-200 rounded-3xl p-5 shadow-sm max-w-sm mx-auto space-y-3">
+                        <label for="user-name-input" class="block font-jua text-sky-800 text-base">
+                            ✏️ 학생의 이름(닉네임)을 입력해 주세요:
+                        </label>
+                        <input type="text" id="user-name-input" placeholder="예: 홍길동" maxlength="10" 
+                            class="w-full px-4 py-3 rounded-xl border-2 border-sky-300 focus:border-sky-500 focus:outline-none text-center font-bold text-slate-800 text-lg shadow-inner bg-white">
+                    </div>
+
+                    <button onclick="startGame()" class="w-full max-w-sm mx-auto py-3.5 bg-gradient-to-r from-sky-400 to-indigo-500 hover:from-sky-500 hover:to-indigo-600 text-white font-jua text-xl rounded-2xl shadow-xl transition transform active:scale-95 flex items-center justify-center gap-2">
+                        <span>🚀 탐험 시작하기!</span>
+                    </button>
+                </div>
+            `;
+        }
+
+        function startGame() {
+            const input = document.getElementById('user-name-input');
+            const nameVal = input ? input.value.trim() : '';
+            userName = nameVal !== '' ? nameVal : '꿈나무 탐험가';
+            
+            playSound('click');
+            currentStageIndex = 0;
+            score = 0;
+            document.getElementById('score-text').innerText = '0 점';
+            startTimer();
+            renderCurrentStage();
+        }
+
+        // Render MCQ Stage
+        function renderMCQ(data, container) {
+            let graphRowsHTML = '';
+            data.graphData.forEach(row => {
+                graphRowsHTML += `
+                    <tr class="border-b border-slate-200 hover:bg-sky-50/50 transition">
+                        <td class="py-2.5 px-3 font-bold text-slate-700 bg-sky-100/60 w-28 text-center rounded-l-xl">${row.label}</td>
+                        <td class="py-2.5 px-4 text-left">${renderIconsHTML(row)}</td>
+                    </tr>
+                `;
+            });
+
+            let optionsHTML = '';
+            data.options.forEach((opt, idx) => {
+                optionsHTML += `
+                    <button onclick="handleMCQSubmit(${idx})" class="w-full py-3 px-4 bg-white hover:bg-sky-50 border-2 border-sky-300 hover:border-sky-500 rounded-2xl font-bold text-slate-800 text-base md:text-lg shadow-sm hover:shadow-md transition text-left flex items-center justify-between group">
+                        <span><span class="inline-block w-7 h-7 rounded-full bg-sky-100 text-sky-700 text-sm font-black text-center leading-7 mr-2 group-hover:bg-sky-500 group-hover:text-white transition">${idx+1}</span> ${opt}</span>
+                        <span class="text-sky-400 opacity-0 group-hover:opacity-100 transition">선택 ➔</span>
+                    </button>
+                `;
+            });
+
+            container.innerHTML = `
+                <div class="space-y-4">
+                    <div class="bg-amber-50 border-2 border-amber-200 p-3 rounded-2xl text-center text-xs md:text-sm font-bold text-amber-900 shadow-sm flex items-center justify-center gap-1.5 flex-wrap">
+                        📌 ${data.unitText}
+                    </div>
+
+                    <h2 class="font-jua text-lg md:text-xl text-slate-800 leading-snug">
+                        <span class="text-sky-600">Q${currentStageIndex + 1}.</span> ${data.question}
+                    </h2>
+
+                    <!-- Graph Table -->
+                    <div class="overflow-x-auto rounded-2xl border-2 border-sky-200 shadow-sm">
+                        <table class="w-full bg-white text-sm">
+                            <thead>
+                                <tr class="bg-sky-200/80 text-sky-900 font-bold">
+                                    <th class="py-2 px-3 border-b border-sky-300">항목</th>
+                                    <th class="py-2 px-4 border-b border-sky-300 text-left">수량 (그림그래프)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${graphRowsHTML}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Options Grid -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-2">
+                        ${optionsHTML}
+                    </div>
+                </div>
+            `;
+        }
+
+        // Render Builder Stage (Interactive Sticker Placement)
+        function renderBuilder(data, container) {
+            // Initialize target counts if not set
+            userCounts = {};
+            data.targets.forEach(t => {
+                userCounts[t.label] = { big: 0, small: 0 };
+            });
+
+            // Build reference data table HTML
+            const unitSuffix = data.unitLabel || '명';
+            let refTableCols = '';
+            let refTableVals = '';
+            data.targets.forEach(t => {
+                refTableCols += `<th class="py-1.5 px-2 border border-sky-200 bg-sky-100 text-sky-900 font-bold">${t.label}</th>`;
+                refTableVals += `<td class="py-1.5 px-2 border border-sky-200 text-center font-bold text-slate-700">${t.target}${unitSuffix}</td>`;
+            });
+
+            const referenceTableHTML = `
+                <div class="bg-sky-50/80 border-2 border-sky-200 rounded-2xl p-2.5 shadow-sm">
+                    <p class="text-xs font-bold text-sky-800 mb-1.5 flex items-center gap-1">📋 [조사한 자료 표]</p>
+                    <table class="w-full text-xs md:text-sm border-collapse bg-white rounded-xl overflow-hidden shadow-xs">
+                        <thead>
+                            <tr>${refTableCols}</tr>
+                        </thead>
+                        <tbody>
+                            <tr>${refTableVals}</tr>
+                        </tbody>
+                    </table>
+                </div>
+            `;
+
+            let rowsHTML = '';
+            data.targets.forEach((t, idx) => {
+                rowsHTML += `
+                    <div class="bg-white border-2 border-slate-200 rounded-2xl p-3 shadow-sm flex flex-col gap-2">
+                        <div class="flex justify-between items-center border-b pb-1.5">
+                            <span class="font-bold text-slate-800 text-base flex items-center gap-1.5">
+                                <span class="w-2.5 h-2.5 rounded-full bg-sky-500"></span> ${t.label} 
+                            </span>
+                            <span id="sum-${idx}" class="text-xs font-extrabold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                                현재: 0${unitSuffix}
+                            </span>
+                        </div>
+
+                        <!-- Sticker Display Area -->
+                        <div id="sticker-box-${idx}" class="sticker-container min-h-[44px] bg-slate-50 rounded-xl p-2 flex items-center gap-1.5 overflow-x-auto border border-dashed border-slate-300">
+                            <span class="text-xs text-slate-400 font-bold">스티커 버튼을 눌러 추가하세요 ➔</span>
+                        </div>
+
+                        <!-- Buttons Row -->
+                        <div class="flex items-center gap-2 pt-1">
+                            <button onclick="addSticker(${idx}, 'big')" class="flex-1 py-1.5 px-2 bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-xl text-xs md:text-sm font-bold text-amber-900 transition flex items-center justify-center gap-1">
+                                <span>+ <span class="text-base align-middle">${t.bigIcon}</span> (${t.bigVal}${unitSuffix})</span>
+                            </button>
+                            <button onclick="addSticker(${idx}, 'small')" class="flex-1 py-1.5 px-2 bg-sky-100 hover:bg-sky-200 border border-sky-300 rounded-xl text-xs md:text-sm font-bold text-sky-900 transition flex items-center justify-center gap-1">
+                                <span>+ <span class="text-xs align-middle">${t.smallIcon}</span> (${t.smallVal}${unitSuffix})</span>
+                            </button>
+                            <button onclick="resetRow(${idx})" class="py-1.5 px-3 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl text-xs font-bold text-rose-600 transition">
+                                초기화
+                            </button>
+                        </div>
+                    </div>
+                `;
+            });
+
+            container.innerHTML = `
+                <div class="space-y-3">
+                    <div class="bg-amber-50 border-2 border-amber-200 p-2.5 rounded-2xl text-center text-xs md:text-sm font-bold text-amber-900 shadow-sm flex items-center justify-center gap-1.5">
+                        🎨 ${data.unitText}
+                    </div>
+
+                    <h2 class="font-jua text-base md:text-lg text-slate-800 leading-snug">
+                        <span class="text-sky-600">Q${currentStageIndex + 1}.</span> ${data.question}
+                    </h2>
+
+                    ${referenceTableHTML}
+
+                    <div class="space-y-2.5 max-h-[260px] overflow-y-auto pr-1">
+                        ${rowsHTML}
+                    </div>
+
+                    <button onclick="checkBuilderAnswer()" class="w-full mt-2 py-3 bg-gradient-to-r from-sky-400 to-indigo-500 hover:from-sky-500 hover:to-indigo-600 text-white font-jua text-lg rounded-2xl shadow-lg transition transform active:scale-95 flex items-center justify-center gap-2">
+                        <span>✨ 그래프 완성 제출하기</span>
+                    </button>
+                </div>
+            `;
+        }
+
+        function addSticker(rowIdx, type) {
+            playSound('click');
+            const data = stageData[currentStageIndex];
+            const targetObj = data.targets[rowIdx];
+            const state = userCounts[targetObj.label];
+
+            if (type === 'big') state.big++;
+            if (type === 'small') state.small++;
+
+            updateStickerDisplay(rowIdx);
+        }
+
+        function resetRow(rowIdx) {
+            playSound('click');
+            const data = stageData[currentStageIndex];
+            const targetObj = data.targets[rowIdx];
+            userCounts[targetObj.label] = { big: 0, small: 0 };
+            updateStickerDisplay(rowIdx);
+        }
+
+        function updateStickerDisplay(rowIdx) {
+            const data = stageData[currentStageIndex];
+            const targetObj = data.targets[rowIdx];
+            const state = userCounts[targetObj.label];
+            const box = document.getElementById(`sticker-box-${rowIdx}`);
+            const sumBadge = document.getElementById(`sum-${rowIdx}`);
+            const unitSuffix = data.unitLabel || '명';
+
+            const currentSum = (state.big * targetObj.bigVal) + (state.small * targetObj.smallVal);
+
+            let iconsHTML = '';
+            for (let i = 0; i < state.big; i++) {
+                iconsHTML += `<span class="pop-in inline-block text-2xl md:text-3xl">${targetObj.bigIcon}</span>`;
+            }
+            for (let i = 0; i < state.small; i++) {
+                iconsHTML += `<span class="pop-in inline-block text-xs md:text-sm transform scale-90 opacity-90">${targetObj.smallIcon}</span>`;
+            }
+
+            if (iconsHTML === '') {
+                box.innerHTML = `<span class="text-xs text-slate-400 font-bold">스티커 버튼을 눌러 추가하세요 ➔</span>`;
+            } else {
+                box.innerHTML = iconsHTML;
+            }
+
+            sumBadge.innerText = `현재: ${currentSum}${unitSuffix}`;
+            if (currentSum === targetObj.target) {
+                sumBadge.className = "text-xs font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-300";
+            } else {
+                sumBadge.className = "text-xs font-extrabold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700";
+            }
+        }
+
+        function checkBuilderAnswer() {
+            const data = stageData[currentStageIndex];
+            let allCorrect = true;
+
+            data.targets.forEach(t => {
+                const state = userCounts[t.label];
+                const total = (state.big * t.bigVal) + (state.small * t.smallVal);
+                if (total !== t.target) {
+                    allCorrect = false;
+                }
+            });
+
+            if (allCorrect) {
+                score += 10;
+                document.getElementById('score-text').innerText = `${score} 점`;
+                showFeedback(true, '완벽해요! 🎉', data.explanation);
+            } else {
+                showFeedback(false, '다시 확인해보세요! 🧐', '목표 수량에 맞게 스티커 개수를 다시 조절해보세요.');
+            }
+        }
+
+        function handleMCQSubmit(selectedIdx) {
+            const data = stageData[currentStageIndex];
+            if (selectedIdx === data.correctIndex) {
+                score += 10;
+                document.getElementById('score-text').innerText = `${score} 점`;
+                showFeedback(true, '정답입니다! ⭕', data.explanation);
+            } else {
+                showFeedback(false, '아쉽네요! ❌', data.explanation);
+            }
+        }
+
+        function showFeedback(isCorrect, title, desc) {
+            playSound(isCorrect ? 'correct' : 'wrong');
+            const modal = document.getElementById('feedback-box');
+            document.getElementById('feedback-icon').innerText = isCorrect ? '⭕' : '❌';
+            document.getElementById('feedback-title').innerText = title;
+            document.getElementById('feedback-title').className = `font-jua text-2xl mb-2 ${isCorrect ? 'text-emerald-600' : 'text-rose-600'}`;
+            document.getElementById('feedback-desc').innerText = desc;
+            
+            const btn = document.getElementById('feedback-btn');
+            if (isCorrect) {
+                btn.innerText = "다음 단계로 ➔";
+                btn.onclick = () => {
+                    hideFeedback();
+                    nextQuestion();
+                };
+            } else {
+                btn.innerText = "다시 시도하기 🔄";
+                btn.onclick = () => {
+                    hideFeedback();
+                };
+            }
+
+            modal.classList.remove('hidden');
+        }
+
+        function hideFeedback() {
+            document.getElementById('feedback-box').classList.add('hidden');
+        }
+
+        function nextQuestion() {
+            currentStageIndex++;
+            if (currentStageIndex >= stageData.length) {
+                renderCompletionScreen();
+            } else {
+                renderCurrentStage();
+            }
+        }
+
+        function renderCompletionScreen() {
+            stopTimer();
+            playSound('fanfare');
+            startConfetti();
+
+            document.getElementById('progress-bar').style.width = '100%';
+            document.getElementById('stage-badge').innerText = '탐험 완료!';
+
+            const container = document.getElementById('game-content');
+            const maxScore = 100;
+            const timeFormatted = formatTimeKorean(secondsElapsed);
+            
+            const today = new Date();
+            const dateStr = `${today.getFullYear()}년 ${today.getMonth() + 1}월 ${today.getDate()}일`;
+
+            let stars = '⭐⭐⭐';
+            let gradeTitle = '최우수 그림그래프 마스터';
+            if (score < 50) {
+                stars = '⭐';
+                gradeTitle = '성장하는 그림그래프 탐험가';
+            } else if (score < 80) {
+                stars = '⭐⭐';
+                gradeTitle = '우수 그림그래프 탐험가';
+            }
+
+            container.innerHTML = `
+                <div class="text-center py-2 space-y-4 pop-in">
+                    <!-- Certificate Card Container (Target for html2canvas export) -->
+                    <div id="certificate-card" class="bg-amber-50/90 border-8 border-double border-amber-400 rounded-2xl p-6 shadow-2xl relative overflow-hidden text-slate-800 max-w-lg mx-auto my-2">
+                        <!-- Corner Decoration -->
+                        <div class="absolute top-2 left-2 text-xl text-amber-500 opacity-60">⚜️</div>
+                        <div class="absolute top-2 right-2 text-xl text-amber-500 opacity-60">⚜️</div>
+                        <div class="absolute bottom-2 left-2 text-xl text-amber-500 opacity-60">⚜️</div>
+                        <div class="absolute bottom-2 right-2 text-xl text-amber-500 opacity-60">⚜️</div>
+
+                        <!-- Header -->
+                        <div class="text-amber-800 font-jua text-3xl tracking-widest border-b-2 border-amber-300 pb-2 mb-4">
+                            🏆 상 장 🏆
+                        </div>
+
+                        <!-- Certificate Body -->
+                        <div class="space-y-3 text-left px-2">
+                            <div class="flex justify-between items-baseline">
+                                <span class="text-xs text-amber-700 font-bold">제 2026-${Math.floor(1000 + Math.random()*9000)}호</span>
+                                <span class="text-2xl">${stars}</span>
+                            </div>
+
+                            <div class="text-center py-1">
+                                <span class="text-xs text-slate-500 font-bold block">성 명</span>
+                                <span class="font-jua text-2xl text-sky-900 border-b-2 border-sky-400 px-4 inline-block">${userName}</span>
+                            </div>
+
+                            <p class="text-xs md:text-sm text-slate-700 font-bold leading-relaxed text-center pt-2">
+                                위 학생은 초등학교 3학년 수학 <strong class="text-sky-800">[그림그래프 탐험대]</strong> 단원 복습 과정을 열정적으로 완료하였으며, 우수한 수학적 탐구 능력과 문제 해결력을 발휘하였으므로 이 상장을 수여합니다.
+                            </p>
+
+                            <!-- Stats Table in Certificate -->
+                            <div class="bg-white/80 rounded-xl p-3 border border-amber-200 grid grid-cols-2 gap-2 text-center my-3">
+                                <div class="border-r border-amber-200">
+                                    <span class="text-xs text-slate-500 font-bold block">획득 점수</span>
+                                    <span class="font-jua text-xl text-amber-600">${score} / 100 점</span>
+                                </div>
+                                <div>
+                                    <span class="text-xs text-slate-500 font-bold block">문제 풀이 시간</span>
+                                    <span class="font-jua text-xl text-indigo-600">${timeFormatted}</span>
+                                </div>
+                            </div>
+
+                            <div class="text-center text-xs font-extrabold text-amber-900 pt-1">
+                                칭호: <span class="text-sm text-amber-700 font-jua">${gradeTitle}</span>
+                            </div>
+
+                            <!-- Date and Seal -->
+                            <div class="text-center pt-4 space-y-1">
+                                <p class="text-xs text-slate-500 font-bold">${dateStr}</p>
+                                <p class="font-jua text-lg text-slate-800 flex items-center justify-center gap-2">
+                                    초등 수학 그림그래프 탐험대장
+                                    <span class="w-8 h-8 rounded-full bg-rose-500 text-white text-xs flex items-center justify-center font-bold border-2 border-rose-300 shadow-sm">인</span>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Action Buttons -->
+                    <div class="flex flex-col sm:flex-row gap-2 max-w-lg mx-auto pt-2">
+                        <button onclick="downloadCertificateJPG()" class="flex-1 py-3 px-4 bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-500 hover:to-orange-600 text-white font-jua text-base md:text-lg rounded-2xl shadow-lg transition transform active:scale-95 flex items-center justify-center gap-2">
+                            <span>🖼️ 상장 JPG 이미지 다운로드</span>
+                        </button>
+                        <button onclick="restartGame()" class="flex-1 py-3 px-4 bg-gradient-to-r from-emerald-400 to-green-500 hover:from-emerald-500 hover:to-green-600 text-white font-jua text-base md:text-lg rounded-2xl shadow-lg transition transform active:scale-95 flex items-center justify-center gap-2">
+                            <span>🔄 다시 도전하기</span>
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function downloadCertificateJPG() {
+            playSound('click');
+            const certElement = document.getElementById('certificate-card');
+            if (!certElement) return;
+
+            // Use html2canvas library to render award element into downloadable JPG
+            html2canvas(certElement, {
+                scale: 2, // High resolution output
+                useCORS: true,
+                backgroundColor: '#fffbeb'
+            }).then(canvas => {
+                const imgData = canvas.toDataURL('image/jpeg', 0.95);
+                const link = document.createElement('a');
+                link.download = `그림그래프_탐험대_상장_${userName || '탐험가'}.jpg`;
+                link.href = imgData;
+                link.click();
+            }).catch(err => {
+                console.error("Certificate export error:", err);
+            });
+        }
+
+        function restartGame() {
+            currentStageIndex = -1;
+            score = 0;
+            stopTimer();
+            secondsElapsed = 0;
+            document.getElementById('score-text').innerText = '0 점';
+            document.getElementById('timer-text').innerText = '00:00';
+            const userBadge = document.getElementById('user-badge');
+            userBadge.innerText = '';
+            userBadge.classList.add('hidden');
+            renderCurrentStage();
+        }
+
+        function startConfetti() {
+            const canvas = document.getElementById('confetti-canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+
+            const particles = [];
+            const colors = ['#f43f5e', '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899'];
+
+            for (let i = 0; i < 80; i++) {
+                particles.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height - canvas.height,
+                    size: Math.random() * 8 + 4,
+                    color: colors[Math.floor(Math.random() * colors.length)],
+                    vy: Math.random() * 3 + 2,
+                    vx: Math.random() * 2 - 1
+                });
+            }
+
+            let animationFrame;
+            function loop() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                particles.forEach(p => {
+                    p.y += p.vy;
+                    p.x += p.vx;
+                    ctx.fillStyle = p.color;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    if (p.y > canvas.height) {
+                        p.y = -10;
+                        p.x = Math.random() * canvas.width;
+                    }
+                });
+                animationFrame = requestAnimationFrame(loop);
+            }
+            loop();
+
+            setTimeout(() => {
+                cancelAnimationFrame(animationFrame);
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+            }, 4000);
+        }
+
+        // Initialize game on load
+        window.onload = function() {
+            renderCurrentStage();
+        };
+    </script>
+</body>
+</html>
